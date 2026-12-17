@@ -28,8 +28,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Exponer carpeta interna /sounds como /pl_alarma_sounds
     sounds_path = hass.config.path("custom_components", DOMAIN, "sounds")
-    await hass.async_add_executor_job(os.makedirs, os.path.join(sounds_path, "aviso"), True)
-    await hass.async_add_executor_job(os.makedirs, os.path.join(sounds_path, "sirena"), True)
+    await hass.async_add_executor_job(
+        lambda: os.makedirs(os.path.join(sounds_path, "aviso"), exist_ok=True)
+    )
+    await hass.async_add_executor_job(
+        lambda: os.makedirs(os.path.join(sounds_path, "sirena"), exist_ok=True)
+    )
 
     if not hass.data[DOMAIN].get("static_registered"):
         await hass.http.async_register_static_paths([
