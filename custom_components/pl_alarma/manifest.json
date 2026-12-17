@@ -1,6 +1,7 @@
 {
   "domain": "pl_alarma",
   "name": "PL Alarma",
+  "categories": ["security_safety.alarm_systems"],
   "codeowners": ["@pepelpzb"],
   "config_flow": true,
   "dependencies": [],
@@ -9,5 +10,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/pepelpzb/pl-alarma/issues",
   "requirements": [],
-  "version": "1.0.4"
+  "version": "1.0.5"
 }
