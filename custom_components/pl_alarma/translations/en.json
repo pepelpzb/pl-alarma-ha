@@ -1,0 +1,84 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configure Advanced Alarm",
+        "description": "Configure rooms, audio alerts, PIN security, presence automation, and notifications.",
+        "data": {
+          "areas_home": "Active rooms in Armed Home mode",
+          "areas_away": "Active rooms in Armed Away mode",
+          "areas_night": "Active rooms in Armed Night mode",
+          "instant_areas": "Rooms with instant trigger (no entry delay)",
+          "instant_modes": "Modes with instant trigger (no entry delay)",
+          "require_two_sensors": "Require 2 different sensors to trigger (false alarm prevention)",
+          "confirmation_window": "Time window for the second sensor (seconds)",
+          "tamper_alert": "Alert if a sensor loses signal or is tampered with (unavailable)",
+          "battery_threshold": "Warn on arming if any sensor battery is at or below (%)",
+          "excluded_sensors": "Permanently excluded sensors",
+          "sirens": "Physical sirens or switches",
+          "speakers": "Speakers for entry delay warning, TTS voice, and siren",
+          "speaker_volume": "Speaker volume (0.1 to 1.0)",
+          "pending_sound_url": "Entry delay warning audio (sounds/aviso folder)",
+          "siren_sound_url": "Siren audio (sounds/sirena folder)",
+          "tts_entity": "TTS voice engine to announce triggered room (optional)",
+          "siren_duration": "Maximum siren duration in seconds (0 = endless)",
+          "cameras": "Cameras to capture snapshots when triggered",
+          "snapshot_retention_days": "Snapshot retention days (0 = keep forever)",
+          "simulation_lights": "Lights/switches for night presence simulation (Armed Away)",
+          "persons": "Persons/trackers to monitor when everyone leaves home",
+          "away_action": "Automatic action when everyone leaves home",
+          "arrival_trackers": "Persons/trackers that automatically disarm on arrival",
+          "notify_targets": "Devices to notify (mobile apps)",
+          "notify_arm_disarm": "Send notification every time the alarm is armed or disarmed",
+          "block_arm_on_open": "Block arming if doors or windows are open",
+          "code": "Security PIN code (leave empty to disable)",
+          "duress_code": "Duress / silent emergency PIN code (optional)",
+          "max_pin_attempts": "Maximum failed PIN attempts before 5-minute lockout (0 = unlimited)",
+          "exit_delay": "Exit delay in seconds (Armed Away)",
+          "entry_delay": "Entry delay in seconds before triggering"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Alarm Options",
+        "description": "Modify rooms, PIN codes, presence automation, audio alerts, or notifications.",
+        "data": {
+          "areas_home": "Active rooms in Armed Home mode",
+          "areas_away": "Active rooms in Armed Away mode",
+          "areas_night": "Active rooms in Armed Night mode",
+          "instant_areas": "Rooms with instant trigger (no entry delay)",
+          "instant_modes": "Modes with instant trigger (no entry delay)",
+          "require_two_sensors": "Require 2 different sensors to trigger (false alarm prevention)",
+          "confirmation_window": "Time window for the second sensor (seconds)",
+          "tamper_alert": "Alert if a sensor loses signal or is tampered with (unavailable)",
+          "battery_threshold": "Warn on arming if any sensor battery is at or below (%)",
+          "excluded_sensors": "Permanently excluded sensors",
+          "sirens": "Physical sirens or switches",
+          "speakers": "Speakers for entry delay warning, TTS voice, and siren",
+          "speaker_volume": "Speaker volume (0.1 to 1.0)",
+          "pending_sound_url": "Entry delay warning audio (sounds/aviso folder)",
+          "siren_sound_url": "Siren audio (sounds/sirena folder)",
+          "tts_entity": "TTS voice engine to announce triggered room (optional)",
+          "siren_duration": "Maximum siren duration in seconds (0 = endless)",
+          "cameras": "Cameras to capture snapshots when triggered",
+          "snapshot_retention_days": "Snapshot retention days (0 = keep forever)",
+          "simulation_lights": "Lights/switches for night presence simulation (Armed Away)",
+          "persons": "Persons/trackers to monitor when everyone leaves home",
+          "away_action": "Automatic action when everyone leaves home",
+          "arrival_trackers": "Persons/trackers that automatically disarm on arrival",
+          "notify_targets": "Devices to notify (mobile apps)",
+          "notify_arm_disarm": "Send notification every time the alarm is armed or disarmed",
+          "block_arm_on_open": "Block arming if doors or windows are open",
+          "code": "Security PIN code (leave empty to disable)",
+          "duress_code": "Duress / silent emergency PIN code (optional)",
+          "max_pin_attempts": "Maximum failed PIN attempts before 5-minute lockout (0 = unlimited)",
+          "exit_delay": "Exit delay in seconds (Armed Away)",
+          "entry_delay": "Entry delay in seconds before triggering"
+        }
+      }
+    }
+  }
+}

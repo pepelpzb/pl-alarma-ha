@@ -1,0 +1,16 @@
+bypass_sensors:
+  name: Ignorar sensores temporalmente (Bypass)
+  description: Ignora los sensores indicados hasta que la alarma vuelva a desarmarse.
+  fields:
+    entity_id:
+      name: Sensores
+      description: Sensores binarios a ignorar durante el armado actual.
+      required: true
+      selector:
+        entity:
+          domain: binary_sensor
+          multiple: true
+
+clear_bypass:
+  name: Limpiar bypass temporal
+  description: Vuelve a activar todos los sensores ignorados temporalmente.

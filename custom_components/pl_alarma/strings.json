@@ -1,0 +1,84 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configurar Alarma Avanzada",
+        "description": "Configura habitaciones, avisos sonoros, seguridad PIN, automatización por presencia y notificaciones.",
+        "data": {
+          "areas_home": "Habitaciones activas en modo Armado en Casa",
+          "areas_away": "Habitaciones activas en modo Armado Ausente",
+          "areas_night": "Habitaciones activas en modo Armado Noche",
+          "instant_areas": "Habitaciones con disparo instantáneo (sin retardo de entrada)",
+          "instant_modes": "Modos con disparo instantáneo (sin retardo de entrada)",
+          "require_two_sensors": "Requerir 2 sensores distintos para disparar (evitar falsas alarmas)",
+          "confirmation_window": "Ventana de tiempo para el segundo sensor (segundos)",
+          "tamper_alert": "Alertar si un sensor pierde señal o es manipulado (no disponible)",
+          "battery_threshold": "Avisar al armar si la batería de algún sensor es igual o inferior a (%)",
+          "excluded_sensors": "Sensores excluidos permanentemente",
+          "sirens": "Sirenas físicas o interruptores",
+          "speakers": "Altavoces para aviso de entrada, voz TTS y sirena",
+          "speaker_volume": "Volumen de los altavoces (0.1 a 1.0)",
+          "pending_sound_url": "Audio de aviso de retardo de entrada (carpeta sounds/aviso)",
+          "siren_sound_url": "Audio de sirena (carpeta sounds/sirena)",
+          "tts_entity": "Motor de voz TTS para anunciar la habitación disparada (opcional)",
+          "siren_duration": "Duración máxima de la sirena en segundos (0 = infinita)",
+          "cameras": "Cámaras para capturar fotos al dispararse",
+          "snapshot_retention_days": "Días de retención de capturas (0 = conservar siempre)",
+          "simulation_lights": "Luces/interruptores para simulación nocturna de presencia (Armado Ausente)",
+          "persons": "Personas/rastreadores a vigilar cuando todos salen de casa",
+          "away_action": "Acción automática cuando todos salen de casa",
+          "arrival_trackers": "Personas/rastreadores que desarman automáticamente al llegar",
+          "notify_targets": "Dispositivos a notificar (apps móviles)",
+          "notify_arm_disarm": "Enviar notificación cada vez que se arme o desarme la alarma",
+          "block_arm_on_open": "Bloquear armado si hay puertas o ventanas abiertas",
+          "code": "Código PIN de seguridad (dejar vacío para desactivar)",
+          "duress_code": "Código PIN de coacción / emergencia silenciosa (opcional)",
+          "max_pin_attempts": "Intentos fallidos máximos de PIN antes de bloqueo de 5 min (0 = ilimitado)",
+          "exit_delay": "Retardo de salida en segundos (Armado Ausente)",
+          "entry_delay": "Retardo de entrada en segundos antes de dispararse"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones de la Alarma",
+        "description": "Modifica habitaciones, códigos PIN, automatización por presencia, avisos sonoros o notificaciones.",
+        "data": {
+          "areas_home": "Habitaciones activas en modo Armado en Casa",
+          "areas_away": "Habitaciones activas en modo Armado Ausente",
+          "areas_night": "Habitaciones activas en modo Armado Noche",
+          "instant_areas": "Habitaciones con disparo instantáneo (sin retardo de entrada)",
+          "instant_modes": "Modos con disparo instantáneo (sin retardo de entrada)",
+          "require_two_sensors": "Requerir 2 sensores distintos para disparar (evitar falsas alarmas)",
+          "confirmation_window": "Ventana de tiempo para el segundo sensor (segundos)",
+          "tamper_alert": "Alertar si un sensor pierde señal o es manipulado (no disponible)",
+          "battery_threshold": "Avisar al armar si la batería de algún sensor es igual o inferior a (%)",
+          "excluded_sensors": "Sensores excluidos permanentemente",
+          "sirens": "Sirenas físicas o interruptores",
+          "speakers": "Altavoces para aviso de entrada, voz TTS y sirena",
+          "speaker_volume": "Volumen de los altavoces (0.1 a 1.0)",
+          "pending_sound_url": "Audio de aviso de retardo de entrada (carpeta sounds/aviso)",
+          "siren_sound_url": "Audio de sirena (carpeta sounds/sirena)",
+          "tts_entity": "Motor de voz TTS para anunciar la habitación disparada (opcional)",
+          "siren_duration": "Duración máxima de la sirena en segundos (0 = infinita)",
+          "cameras": "Cámaras para capturar fotos al dispararse",
+          "snapshot_retention_days": "Días de retención de capturas (0 = conservar siempre)",
+          "simulation_lights": "Luces/interruptores para simulación nocturna de presencia (Armado Ausente)",
+          "persons": "Personas/rastreadores a vigilar cuando todos salen de casa",
+          "away_action": "Acción automática cuando todos salen de casa",
+          "arrival_trackers": "Personas/rastreadores que desarman automáticamente al llegar",
+          "notify_targets": "Dispositivos a notificar (apps móviles)",
+          "notify_arm_disarm": "Enviar notificación cada vez que se arme o desarme la alarma",
+          "block_arm_on_open": "Bloquear armado si hay puertas o ventanas abiertas",
+          "code": "Código PIN de seguridad (dejar vacío para desactivar)",
+          "duress_code": "Código PIN de coacción / emergencia silenciosa (opcional)",
+          "max_pin_attempts": "Intentos fallidos máximos de PIN antes de bloqueo de 5 min (0 = ilimitado)",
+          "exit_delay": "Retardo de salida en segundos (Armado Ausente)",
+          "entry_delay": "Retardo de entrada en segundos antes de dispararse"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "domain": "pl_alarma",
+  "name": "PL Alarma",
+  "codeowners": ["@pepelpzb"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/pepelpzb/pl-alarma",
+  "integration_type": "device",
+  "iot_class": "calculated",
+  "requirements": [],
+  "version": "1.0.0"
+}
