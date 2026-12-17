@@ -484,7 +484,7 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
 
     # --- REVISIÓN DE BATERÍAS ---
     def _check_batteries(self) -> list[str]:
-        if self._battery_threshold  None:
+        if not self._battery_threshold or self._battery_threshold  None:
         if not self._speakers or not self._tts_entity:
             return
         await self.hass.services.async_call(

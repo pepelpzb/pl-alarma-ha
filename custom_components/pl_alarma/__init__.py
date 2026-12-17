@@ -11,6 +11,8 @@ from homeassistant.helpers.event import async_track_time_interval
 DOMAIN = "pl_alarma"
 PLATFORMS = [Platform.ALARM_CONTROL_PANEL]
 
+from . import alarm_control_panel  # noqa: F401
+
 def cleanup_old_snapshots(folder: str, retention_days: int) -> None:
     if retention_days <= 0 or not os.path.isdir(folder):
         return
