@@ -799,7 +799,17 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         is_instant = (
             self._attr_alarm_state.value in self._instant_modes
             or area_id in self._instant_areas
-            or self._entry_delay  timedelta(seconds=self._confirm_window):
+            or not (self._entry_delay > 0)
+        )
+
+        # Confirmación por 2 sensores distintos
+        if self._require_two_sensors and not is_instant:
+            now = dt_util.utcnow()
+            if (
+                self._first_trigger is None
+                or self._first_trigger[0] == entity_id
+                or (now - self._first_trigger[1]) > timedelta(seconds=self._confirm_window)
+            ):
                 self._first_trigger = (entity_id, now)
                 return
 
