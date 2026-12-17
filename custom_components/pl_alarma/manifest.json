@@ -5,10 +5,10 @@
   "codeowners": ["@pepelpzb"],
   "config_flow": true,
   "dependencies": ["http"],
-  "documentation": "https://github.com/pepelpzb/pl-alarma",
+  "documentation": "https://github.com/pepelpzb/pl-alarma-ha",
   "integration_type": "device",
   "iot_class": "calculated",
-  "issue_tracker": "https://github.com/pepelpzb/pl-alarma/issues",
+  "issue_tracker": "https://github.com/pepelpzb/pl-alarma-ha/issues",
   "requirements": [],
-  "version": "1.0.5"
+  "version": "1.0.6"
 }
