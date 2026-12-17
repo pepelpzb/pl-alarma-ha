@@ -69,7 +69,8 @@ def get_schema(hass: HomeAssistant, defaults: dict, aviso_opts: list, sirena_opt
             selector.NumberSelectorConfig(min=0, max=50, step=5, mode="box", unit_of_measurement="%")
         ),
         vol.Optional(
-            "excluded_sensors", default=defaults.get("excluded_sensors", [])
+            "allowed_sensors",
+            default=defaults.get("allowed_sensors", []),
         ): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="binary_sensor", multiple=True)
         ),

@@ -89,7 +89,7 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         self._confirm_window: int = int(config.get("confirmation_window", 60))
         self._tamper_alert: bool = config.get("tamper_alert", True)
         self._battery_threshold: int = int(config.get("battery_threshold", 15))
-        self._excluded_sensors: list[str] = config.get("excluded_sensors", [])
+        self._allowed_sensors: set[str] = set(config.get("allowed_sensors", []))
         self._sirens: list[str] = config.get("sirens", [])
         self._speakers: list[str] = config.get("speakers", [])
         self._speaker_volume: float = float(config.get("speaker_volume", 0.8))
@@ -146,47 +146,34 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         self._bypassed_sensors.clear()
         self.async_write_ha_state()
 
-    def _get_sensors_for_areas(
-        self, area_ids: list[str]
-    ) -> dict[str, tuple[str, str]]:
-        if not area_ids:
-            return {}
+    def _get_sensors_for_areas(self, target_areas: list[str]) -> set[str]:
+        if not target_areas or not self._allowed_sensors:
+            return set()
+
         ent_reg = er.async_get(self.hass)
         dev_reg = dr.async_get(self.hass)
-        area_reg = ar.async_get(self.hass)
+        active_sensors: set[str] = set()
 
-        sensors: dict[str, tuple[str, str]] = {}
-        for entity in ent_reg.entities.values():
-            if entity.domain != "binary_sensor" or entity.disabled:
-                continue
-            if (
-                entity.entity_id in self._excluded_sensors
-                or entity.entity_id in self._bypassed_sensors
-            ):
+        for entity_id in self._allowed_sensors:
+            if entity_id in self._bypassed_sensors:
                 continue
 
-            area_id = entity.area_id
-            if not area_id and entity.device_id:
-                device = dev_reg.async_get(entity.device_id)
+            entry = ent_reg.async_get(entity_id)
+            if not entry:
+                continue
+
+            # Obtener el área asignada a la entidad o a su dispositivo padre (ej. cámara)
+            area_id = entry.area_id
+            if not area_id and entry.device_id:
+                device = dev_reg.async_get(entry.device_id)
                 if device:
                     area_id = device.area_id
 
-            if area_id not in area_ids:
-                continue
+            if area_id in target_areas:
+                active_sensors.add(entity_id)
 
-            state = self.hass.states.get(entity.entity_id)
-            dev_class = (
-                state.attributes.get("device_class")
-                if state
-                else entity.original_device_class
-            )
-            if dev_class and dev_class not in VALID_DEVICE_CLASSES:
-                continue
+        return active_sensors
 
-            area = area_reg.async_get_area(area_id)
-            sensors[entity.entity_id] = (area_id, area.name if area else area_id)
-
-        return sensors
 
     def _get_active_sensors(
         self, mode: AlarmControlPanelState | None = None

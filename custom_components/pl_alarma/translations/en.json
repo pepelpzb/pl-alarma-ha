@@ -55,7 +55,7 @@
           "confirmation_window": "Time window for the second sensor (seconds)",
           "tamper_alert": "Alert if a sensor loses signal or is tampered with (unavailable)",
           "battery_threshold": "Warn on arming if any sensor battery is at or below (%)",
-          "excluded_sensors": "Permanently excluded sensors",
+          "allowed_sensors": "Available sensors controlled by the alarm (doors, windows, motion, cameras...)",
           "sirens": "Physical sirens or switches",
           "speakers": "Speakers for entry delay warning, TTS voice, and siren",
           "speaker_volume": "Speaker volume (0.1 to 1.0)",

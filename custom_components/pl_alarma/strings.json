@@ -55,7 +55,7 @@
           "confirmation_window": "Ventana de tiempo para el segundo sensor (segundos)",
           "tamper_alert": "Alertar si un sensor pierde señal o es manipulado (no disponible)",
           "battery_threshold": "Avisar al armar si la batería de algún sensor es igual o inferior a (%)",
-          "excluded_sensors": "Sensores excluidos permanentemente",
+          "allowed_sensors": "Sensores disponibles que debe controlar la alarma (puertas, ventanas, movimiento, cámaras...)",
           "sirens": "Sirenas físicas o interruptores",
           "speakers": "Altavoces para aviso de entrada, voz TTS y sirena",
           "speaker_volume": "Volumen de los altavoces (0.1 a 1.0)",
