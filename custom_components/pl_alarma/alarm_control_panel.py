@@ -416,19 +416,25 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                 payload = {"title": title, "message": message}
                 if data_payload:
                     payload["data"] = data_payload
-                await self.hass.services.async_call(
-                    domain, service, payload, blocking=False
-                )
+                try:
+                    await self.hass.services.async_call(
+                        domain, service, payload, blocking=False
+                    )
+                except Exception:
+                    continue
             else:
                 for idx, img_url in enumerate(image_urls):
                     msg = message if idx == 0 else f"Captura adicional ({idx + 1})"
                     img_data = {**data_payload, "image": img_url}
-                    await self.hass.services.async_call(
-                        domain,
-                        service,
-                        {"title": title, "message": msg, "data": img_data},
-                        blocking=False,
-                    )
+                    try:
+                        await self.hass.services.async_call(
+                            domain,
+                            service,
+                            {"title": title, "message": msg, "data": img_data},
+                            blocking=False,
+                        )
+                    except Exception:
+                        continue
 
     @callback
     def _on_notification_action(self, event: Event) -> None:
@@ -929,6 +935,15 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         area_txt = self._triggered_area or "Desconocida"
         self._log_event(f"🚨 DISPARADA: {sensor_txt} ({area_txt})")
         self.async_write_ha_state()
+
+        # 1. Activar sirenas, TTS y sonido INMEDIATAMENTE (corta el pitido de entrada)
+        await self._set_sirens(True)
+        if self._siren_duration > 0:
+            self._timer_task = self.hass.async_create_task(
+                self._siren_timeout(self._siren_duration)
+            )
+
+        # 2. Capturar cámaras y enviar notificaciones en segundo plano sin bloquear la sirena
         images = await self._capture_cameras()
         await self._send_notification(
             "🚨 ¡ALARMA DISPARADA!",
@@ -937,11 +952,7 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
             critical=True,
             actions=[{"action": ACTION_DISARM, "title": "Desarmar Alarma"}],
         )
-        await self._set_sirens(True)
-        if self._siren_duration > 0:
-            self._timer_task = self.hass.async_create_task(
-                self._siren_timeout(self._siren_duration)
-            )
+
 
     async def _siren_timeout(self, seconds: int) -> None:
         await asyncio.sleep(seconds)
