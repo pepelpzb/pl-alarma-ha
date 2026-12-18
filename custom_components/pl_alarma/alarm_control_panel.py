@@ -623,7 +623,9 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
             prev_repeat = info.get("repeat")
             prev_state = info.get("state")
 
-            if prev_repeat is not None:
+            state_obj = self.hass.states.get(spk)
+            supported = state_obj.attributes.get("supported_features", 0) if state_obj else 0
+            if prev_repeat is not None and (supported & 262144):
                 await self.hass.services.async_call(
                     "media_player",
                     "repeat_set",
@@ -686,12 +688,16 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
             {ATTR_ENTITY_ID: self._speakers, "volume_level": self._speaker_volume},
             blocking=False,
         )
-        await self.hass.services.async_call(
-            "media_player",
-            "repeat_set",
-            {ATTR_ENTITY_ID: self._speakers, "repeat": "all"},
-            blocking=False,
-        )
+        for spk in self._speakers:
+            state_obj = self.hass.states.get(spk)
+            supported = state_obj.attributes.get("supported_features", 0) if state_obj else 0
+            if supported & 262144:
+                await self.hass.services.async_call(
+                    "media_player",
+                    "repeat_set",
+                    {ATTR_ENTITY_ID: spk, "repeat": "all"},
+                    blocking=False,
+                )
         await self.hass.services.async_call(
             "media_player",
             "play_media",
