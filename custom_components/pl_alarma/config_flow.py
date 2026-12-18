@@ -127,9 +127,9 @@ def get_schema(hass: HomeAssistant, defaults: dict, aviso_opts: list, sirena_opt
             selector.EntitySelectorConfig(domain=["light", "switch"], multiple=True)
         ),
         vol.Optional(
-            "persons", default=defaults.get("persons", [])
+            "home_zone", default=defaults.get("home_zone", "zone.home")
         ): selector.EntitySelector(
-            selector.EntitySelectorConfig(domain=["person", "device_tracker"], multiple=True)
+            selector.EntitySelectorConfig(domain="zone", multiple=False)
         ),
         vol.Optional(
             "away_action", default=defaults.get("away_action", "notify")

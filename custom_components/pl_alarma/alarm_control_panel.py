@@ -90,7 +90,7 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         self._siren_duration: int = int(config.get("siren_duration", 180))
         self._cameras: list[str] = config.get("cameras", [])
         self._simulation_lights: list[str] = config.get("simulation_lights", [])
-        self._persons: list[str] = config.get("persons", [])
+        self._home_zone: str = config.get("home_zone", "zone.home")
         self._away_action: str = config.get("away_action", "notify")
         self._arrival_trackers: list[str] = config.get("arrival_trackers", [])
         self._notify_targets: list[str] = config.get("notify_targets", [])
@@ -231,9 +231,9 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                 self.hass, all_sensors, self._on_sensor_change
             )
 
-        if self._persons and self._away_action != "none":
+        if self._home_zone and self._away_action != "none":
             self._unsub_persons = async_track_state_change_event(
-                self.hass, self._persons, self._on_person_leave
+                self.hass, [self._home_zone], self._on_person_leave
             )
 
         if self._arrival_trackers:
@@ -414,20 +414,24 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
             return
         if self._attr_alarm_state != AlarmControlPanelState.DISARMED:
             return
+        old_state = event.data.get("old_state")
         new_state = event.data.get("new_state")
-        if not new_state or new_state.state == STATE_HOME:
+        if not new_state:
             return
-        anyone_home = any(
-            (st := self.hass.states.get(p)) and st.state == STATE_HOME
-            for p in self._persons
-        )
-        if anyone_home:
+        try:
+            new_count = int(float(new_state.state))
+            old_count = int(float(old_state.state)) if old_state else 1
+        except (ValueError, TypeError):
             return
+
+        if new_count != 0 or old_count == 0:
+            return
+
         if self._away_action == "notify":
             self.hass.async_create_task(
                 self._send_notification(
                     "🏠 Casa vacía sin alarma",
-                    "Todos habéis salido y la alarma sigue desarmada.",
+                    "El contador de personas en casa ha llegado a 0 y la alarma sigue desarmada.",
                     actions=[
                         {"action": ACTION_ARM_AWAY, "title": "Armar Fuera de Casa"}
                     ],
@@ -435,6 +439,7 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
             )
         elif self._away_action == "auto_arm":
             self.hass.async_create_task(self._auto_arm_on_leave())
+
 
     async def _auto_arm_on_leave(self) -> None:
         try:

@@ -66,7 +66,7 @@
           "cameras": "Cameras to capture snapshots when triggered",
           "snapshot_retention_days": "Snapshot retention days (0 = keep forever)",
           "simulation_lights": "Lights/switches for night presence simulation (Armed Away)",
-          "persons": "Persons/trackers to monitor when everyone leaves home",
+          "home_zone": "Home zone to count people (reaches 0 when everyone leaves)",
           "away_action": "Automatic action when everyone leaves home",
           "arrival_trackers": "Persons/trackers that automatically disarm on arrival",
           "notify_targets": "Devices to notify (mobile apps)",

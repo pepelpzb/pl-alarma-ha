@@ -66,7 +66,7 @@
           "cameras": "Cámaras para capturar fotos al dispararse",
           "snapshot_retention_days": "Días de retención de capturas (0 = conservar siempre)",
           "simulation_lights": "Luces/interruptores para simulación nocturna de presencia (Armado Ausente)",
-          "persons": "Personas/rastreadores a vigilar cuando todos salen de casa",
+          "home_zone": "Zona de casa para contar personas (llega a 0 al salir todos)",
           "away_action": "Acción automática cuando todos salen de casa",
           "arrival_trackers": "Personas/rastreadores que desarman automáticamente al llegar",
           "notify_targets": "Dispositivos a notificar (apps móviles)",
