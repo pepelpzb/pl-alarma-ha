@@ -42,6 +42,7 @@ MODE_LABELS = {
     AlarmControlPanelState.ARMED_AWAY: "Fuera de Casa",
     AlarmControlPanelState.ARMED_HOME: "En Casa",
     AlarmControlPanelState.ARMED_NIGHT: "Noche",
+    AlarmControlPanelState.ARMED_VACATION: "Vacaciones",
 }
 
 
@@ -60,6 +61,7 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         AlarmControlPanelEntityFeature.ARM_AWAY
         | AlarmControlPanelEntityFeature.ARM_HOME
         | AlarmControlPanelEntityFeature.ARM_NIGHT
+        | AlarmControlPanelEntityFeature.ARM_VACATION
         | AlarmControlPanelEntityFeature.TRIGGER
     )
     _attr_code_format = CodeFormat.NUMBER
@@ -74,6 +76,8 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         self._areas_home: list[str] = config.get("areas_home", [])
         self._areas_away: list[str] = config.get("areas_away", [])
         self._areas_night: list[str] = config.get("areas_night", [])
+        self._areas_vacation: list[str] = config.get("areas_vacation", [])
+        self._simulation_end_time: str = config.get("simulation_end_time", "00:00:00")
         self._instant_areas: list[str] = config.get("instant_areas", [])
         self._instant_modes: list[str] = config.get("instant_modes", ["armed_night"])
         self._require_two: bool = config.get("require_two_sensors", False)
@@ -102,6 +106,15 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         self._exit_delay: int = int(config.get("exit_delay", 30))
         self._entry_delay: int = int(config.get("entry_delay", 20))
 
+        raw_tags = config.get("nfc_tags", [])
+        if isinstance(raw_tags, str):
+            self._nfc_tags: set[str] = {
+                t.strip() for t in raw_tags.split(",") if t.strip()
+            }
+        else:
+            self._nfc_tags: set[str] = set(raw_tags)
+        self._nfc_arm_mode: str = config.get("nfc_arm_mode", "armed_away")
+
         self._unsub_listeners = None
         self._unsub_persons = None
         self._unsub_arrivals = None
@@ -122,6 +135,8 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         self._failed_attempts: int = 0
         self._lockout_until: datetime | None = None
         self._history: list[str] = []
+
+        self._saved_speaker_states: dict[str, dict] = {}
 
     def _log_event(self, text: str) -> None:
         stamp = datetime.now().strftime("%d/%m %H:%M")
@@ -178,6 +193,8 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
             return self._get_sensors_for_areas(self._areas_home)
         if target == AlarmControlPanelState.ARMED_NIGHT:
             return self._get_sensors_for_areas(self._areas_night)
+        if target == AlarmControlPanelState.ARMED_VACATION:
+            return self._get_sensors_for_areas(self._areas_vacation)
         if target in (
             AlarmControlPanelState.ARMED_AWAY,
             AlarmControlPanelState.ARMING,
@@ -218,13 +235,14 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                             AlarmControlPanelState.ARMED_AWAY,
                             AlarmControlPanelState.ARMED_HOME,
                             AlarmControlPanelState.ARMED_NIGHT,
+                            AlarmControlPanelState.ARMED_VACATION,
                         ):
                             self._previous_armed_state = restored
 
-        if self._attr_alarm_state == AlarmControlPanelState.ARMED_AWAY:
+        if self._attr_alarm_state == AlarmControlPanelState.ARMED_VACATION:
             self._start_simulation()
 
-        all_areas = list(set(self._areas_home + self._areas_away + self._areas_night))
+        all_areas = list(set(self._areas_home + self._areas_away + self._areas_night + self._areas_vacation))
         all_sensors = list(self._get_sensors_for_areas(all_areas).keys())
         if all_sensors:
             self._unsub_listeners = async_track_state_change_event(
@@ -241,6 +259,11 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                 self.hass, self._arrival_trackers, self._on_tracker_arrive
             )
 
+        if self._nfc_tags:
+            self._unsub_tags = self.hass.bus.async_listen(
+                "tag_scanned", self._on_tag_scanned
+            )
+
         self._unsub_actions = self.hass.bus.async_listen(
             "mobile_app_notification_action", self._on_notification_action
         )
@@ -255,6 +278,8 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
             self._unsub_arrivals()
         if self._unsub_actions:
             self._unsub_actions()
+        if self._unsub_tags:
+            self._unsub_tags()
         self._cancel_timer()
         await self._stop_simulation()
 
@@ -327,11 +352,29 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                     domain, SERVICE_TURN_OFF, {ATTR_ENTITY_ID: light_id}, blocking=False
                 )
 
+    def _is_within_simulation_hours(self) -> bool:
+        sun = self.hass.states.get("sun.sun")
+        if not sun or sun.state != "below_horizon":
+            return False
+        now = dt_util.now().time()
+        try:
+            parts = [int(p) for p in self._simulation_end_time.split(":")]
+            end_t = datetime.min.time().replace(
+                hour=parts[0],
+                minute=parts[1] if len(parts) > 1 else 0,
+                second=parts[2] if len(parts) > 2 else 0,
+            )
+        except (ValueError, IndexError):
+            end_t = datetime.min.time().replace(hour=1, minute=0)
+
+        # Si el límite es de madrugada (ej. 01:00), es válido entre el atardecer (>12:00) y las 01:00
+        if end_t.hour < 12:
+            return now >= datetime.min.time().replace(hour=12) or now < end_t
+        return now < end_t
+
     async def _presence_simulation_loop(self) -> None:
-        while self._attr_alarm_state == AlarmControlPanelState.ARMED_AWAY:
-            sun = self.hass.states.get("sun.sun")
-            is_night = sun is not None and sun.state == "below_horizon"
-            if is_night and self._simulation_lights:
+        while self._attr_alarm_state == AlarmControlPanelState.ARMED_VACATION:
+            if self._is_within_simulation_hours() and self._simulation_lights:
                 chosen = random.choice(self._simulation_lights)
                 domain = chosen.split(".")[0]
                 await self.hass.services.async_call(
@@ -343,7 +386,7 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                 )
                 await asyncio.sleep(random.randint(600, 1800))
             else:
-                await asyncio.sleep(900)
+                await asyncio.sleep(600)
 
     # --- NOTIFICACIONES CRÍTICAS Y ACCIONABLES ---
     async def _send_notification(
@@ -407,6 +450,64 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                 )
             )
 
+    # --- ARMADO Y DESARMADO POR TARJETA NFC ---
+    @callback
+    def _on_tag_scanned(self, event: Event) -> None:
+        tag_id = event.data.get("tag_id")
+        if not tag_id:
+            return
+
+        # Si la tarjeta NO está autorizada
+        if tag_id not in self._nfc_tags:
+            if self._attr_alarm_state != AlarmControlPanelState.DISARMED:
+                self._log_event(f"⚠️ Tarjeta NFC no autorizada: {tag_id}")
+                self.async_write_ha_state()
+                self.hass.async_create_task(
+                    self._send_notification(
+                        "🚫 Tarjeta NFC no autorizada",
+                        f"Se ha escaneado una tarjeta desconocida (ID: {tag_id}) con la alarma activada.",
+                        critical=True,
+                        actions=[
+                            {"action": ACTION_TRIGGER, "title": "Disparar Sirena"},
+                            {"action": ACTION_DISARM, "title": "Desarmar"},
+                        ],
+                    )
+                )
+            return
+
+        # Buscar el nombre amigable de la etiqueta autorizada
+        tag_name = tag_id
+        tag_data = self.hass.data.get("tag")
+        if tag_data and hasattr(tag_data, "async_items"):
+            for item in tag_data.async_items():
+                if item.get("id") == tag_id:
+                    tag_name = item.get("name") or tag_id
+                    break
+
+        if self._attr_alarm_state == AlarmControlPanelState.DISARMED:
+            mode_map = {
+                "armed_away": (AlarmControlPanelState.ARMED_AWAY, True),
+                "armed_home": (AlarmControlPanelState.ARMED_HOME, False),
+                "armed_night": (AlarmControlPanelState.ARMED_NIGHT, False),
+                "armed_vacation": (AlarmControlPanelState.ARMED_VACATION, True),
+            }
+            target_mode, use_delay = mode_map.get(
+                self._nfc_arm_mode, (AlarmControlPanelState.ARMED_AWAY, True)
+            )
+            self.hass.async_create_task(
+                self._arm_with_mode(
+                    target_mode,
+                    use_exit_delay=use_delay,
+                    source=f"Tarjeta NFC ({tag_name})",
+                )
+            )
+        else:
+            self.hass.async_create_task(
+                self._execute_disarm(
+                    source=f"Tarjeta NFC ({tag_name})", notify=True
+                )
+            )
+
     # --- SALIDA Y LLEGADA POR PRESENCIA ---
     @callback
     def _on_person_leave(self, event: Event) -> None:
@@ -439,7 +540,6 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
             )
         elif self._away_action == "auto_arm":
             self.hass.async_create_task(self._auto_arm_on_leave())
-
 
     async def _auto_arm_on_leave(self) -> None:
         try:
@@ -499,9 +599,56 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         self._low_batteries = low_batteries
         return low_batteries
 
+    def _save_speaker_states(self) -> None:
+        if not self._speakers or self._saved_speaker_states:
+            return
+        for spk in self._speakers:
+            st = self.hass.states.get(spk)
+            if not st:
+                continue
+            self._saved_speaker_states[spk] = {
+                "state": st.state,
+                "volume": st.attributes.get("volume_level"),
+                "repeat": st.attributes.get("repeat"),
+            }
+
+    async def _restore_speaker_states(self) -> None:
+        if not self._saved_speaker_states:
+            return
+        saved = dict(self._saved_speaker_states)
+        self._saved_speaker_states.clear()
+
+        for spk, info in saved.items():
+            prev_volume = info.get("volume")
+            prev_repeat = info.get("repeat")
+            prev_state = info.get("state")
+
+            if prev_repeat is not None:
+                await self.hass.services.async_call(
+                    "media_player",
+                    "repeat_set",
+                    {ATTR_ENTITY_ID: spk, "repeat": prev_repeat},
+                    blocking=False,
+                )
+            if prev_volume is not None:
+                await self.hass.services.async_call(
+                    "media_player",
+                    "volume_set",
+                    {ATTR_ENTITY_ID: spk, "volume_level": prev_volume},
+                    blocking=False,
+                )
+            if prev_state == "off":
+                await self.hass.services.async_call(
+                    "media_player",
+                    SERVICE_TURN_OFF,
+                    {ATTR_ENTITY_ID: spk},
+                    blocking=False,
+                )
+
     async def _speak_tts(self, message: str) -> None:
         if not self._speakers or not self._tts_entity:
             return
+        self._save_speaker_states()
         await self.hass.services.async_call(
             "media_player",
             "volume_set",
@@ -528,9 +675,11 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                 "media_player",
                 "media_stop",
                 {ATTR_ENTITY_ID: self._speakers},
-                blocking=False,
+                blocking=True,
             )
+            await self._restore_speaker_states()
             return
+        self._save_speaker_states()
         await self.hass.services.async_call(
             "media_player",
             "volume_set",
@@ -566,7 +715,10 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
             if self._tts_entity:
                 zona = self._triggered_area or "zona protegida"
                 await self._speak_tts(f"Atención. Alarma disparada en {zona}.")
-            await self._play_on_speakers(self._siren_sound)
+            if self._siren_sound:
+                await self._play_on_speakers(self._siren_sound)
+            elif self._tts_entity:
+                await self._restore_speaker_states()
         else:
             await self._play_on_speakers(None)
 
@@ -648,14 +800,25 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         if use_exit_delay and self._exit_delay > 0:
             self._attr_alarm_state = AlarmControlPanelState.ARMING
             self.async_write_ha_state()
+            await self._play_on_speakers(self._pending_sound)
             self._timer_task = self.hass.async_create_task(
                 self._delayed_arm(self._exit_delay, target_mode)
             )
         else:
             self._attr_alarm_state = target_mode
             self.async_write_ha_state()
-            if target_mode == AlarmControlPanelState.ARMED_AWAY:
+            if target_mode == AlarmControlPanelState.ARMED_VACATION:
                 self._start_simulation()
+
+    async def _delayed_arm(
+        self, seconds: int, target_state: AlarmControlPanelState
+    ) -> None:
+        await asyncio.sleep(seconds)
+        await self._play_on_speakers(None)
+        self._attr_alarm_state = target_state
+        self.async_write_ha_state()
+        if target_state == AlarmControlPanelState.ARMED_VACATION:
+            self._start_simulation()
 
     async def _delayed_arm(
         self, seconds: int, target_state: AlarmControlPanelState
@@ -754,6 +917,12 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         self._verify_pin(code)
         await self._arm_with_mode(
             AlarmControlPanelState.ARMED_NIGHT, use_exit_delay=False, source="Panel"
+        )
+
+    async def async_alarm_arm_vacation(self, code: str | None = None) -> None:
+        self._verify_pin(code)
+        await self._arm_with_mode(
+            AlarmControlPanelState.ARMED_VACATION, use_exit_delay=True, source="Panel"
         )
 
     async def async_alarm_trigger(self, code: str | None = None) -> None:

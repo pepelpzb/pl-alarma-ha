@@ -10,6 +10,20 @@ def get_notify_services(hass: HomeAssistant) -> list[str]:
     services = hass.services.async_services().get("notify", {})
     return [f"notify.{srv}" for srv in services if srv != "send_message"]
 
+def get_tag_options(hass: HomeAssistant) -> list[dict[str, str]]:
+    tag_data = hass.data.get("tag")
+    if not tag_data or not hasattr(tag_data, "async_items"):
+        return []
+    options = []
+    for item in tag_data.async_items():
+        tag_id = item.get("id")
+        if not tag_id:
+            continue
+        name = item.get("name") or tag_id
+        label = f"{name} ({tag_id})" if name != tag_id else tag_id
+        options.append({"value": tag_id, "label": label})
+    return options
+
 def get_sound_options(hass: HomeAssistant, subfolder: str) -> list[dict[str, str]]:
     folder = hass.config.path("custom_components", DOMAIN, "sounds", subfolder)
     options = [{"value": "", "label": "Ninguno (silencio)"}]
@@ -37,6 +51,10 @@ def get_schema(hass: HomeAssistant, defaults: dict, aviso_opts: list, sirena_opt
             "areas_night", default=defaults.get("areas_night", [])
         ): selector.AreaSelector(selector.AreaSelectorConfig(multiple=True)),
         vol.Optional(
+            "areas_vacation", default=defaults.get("areas_vacation", [])
+        ): selector.AreaSelector(selector.AreaSelectorConfig(multiple=True)),
+
+        vol.Optional(
             "instant_areas", default=defaults.get("instant_areas", [])
         ): selector.AreaSelector(selector.AreaSelectorConfig(multiple=True)),
         vol.Optional(
@@ -47,6 +65,7 @@ def get_schema(hass: HomeAssistant, defaults: dict, aviso_opts: list, sirena_opt
                     {"value": "armed_home", "label": "En Casa"},
                     {"value": "armed_away", "label": "Fuera de Casa"},
                     {"value": "armed_night", "label": "Noche"},
+                    {"value": "armed_vacation", "label": "Vacaciones"},
                 ],
                 multiple=True,
                 mode=selector.SelectSelectorMode.DROPDOWN,
@@ -127,9 +146,35 @@ def get_schema(hass: HomeAssistant, defaults: dict, aviso_opts: list, sirena_opt
             selector.EntitySelectorConfig(domain=["light", "switch"], multiple=True)
         ),
         vol.Optional(
+            "simulation_end_time", default=defaults.get("simulation_end_time", "01:00:00")
+        ): selector.TimeSelector(),
+        vol.Optional(
             "home_zone", default=defaults.get("home_zone", "zone.home")
         ): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="zone", multiple=False)
+        ),
+        vol.Optional(
+            "nfc_tags", default=defaults.get("nfc_tags", [])
+        ): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=get_tag_options(hass),
+                multiple=True,
+                custom_value=True,
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
+        vol.Optional(
+            "nfc_arm_mode", default=defaults.get("nfc_arm_mode", "armed_away")
+        ): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[
+                    {"value": "armed_away", "label": "Fuera de Casa"},
+                    {"value": "armed_home", "label": "En Casa"},
+                    {"value": "armed_night", "label": "Noche"},
+                    {"value": "armed_vacation", "label": "Vacaciones"},
+                ],
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
         ),
         vol.Optional(
             "away_action", default=defaults.get("away_action", "notify")
