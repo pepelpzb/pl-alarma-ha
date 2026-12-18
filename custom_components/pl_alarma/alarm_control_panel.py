@@ -121,6 +121,7 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         self._unsub_actions = None
         self._timer_task: asyncio.Task | None = None
         self._sim_task: asyncio.Task | None = None
+        self._speaker_loop_task: asyncio.Task | None = None
 
         self._triggered_by: str | None = None
         self._triggered_area: str | None = None
@@ -647,31 +648,102 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                     blocking=False,
                 )
 
+    def _read_local_audio_duration(self, media_url: str) -> float | None:
+        clean_url = media_url.split("?")[0]
+        filename = os.path.basename(clean_url)
+        integration_sound = os.path.join(os.path.dirname(__file__), "sounds", filename)
+
+        if os.path.isfile(integration_sound):
+            file_path = integration_sound
+        elif clean_url.startswith("/local/"):
+            rel_path = clean_url[len("/local/") :]
+            file_path = self.hass.config.path("www", rel_path)
+        else:
+            return None
+
+        if not os.path.isfile(file_path):
+            return None
+
+        try:
+            from mutagen import File as MutagenFile
+
+            audio = MutagenFile(file_path)
+            if audio and audio.info and getattr(audio.info, "length", 0) > 0:
+                return float(audio.info.length)
+        except Exception:
+            pass
+        return None
+
+    def _stop_speaker_loop(self) -> None:
+        if self._speaker_loop_task and not self._speaker_loop_task.done():
+            self._speaker_loop_task.cancel()
+        self._speaker_loop_task = None
+
+    async def _media_repeat_worker(self, media_url: str, duration: float | None) -> None:
+        try:
+            while True:
+                await self.hass.services.async_call(
+                    "media_player",
+                    "play_media",
+                    {
+                        ATTR_ENTITY_ID: self._speakers,
+                        "media_content_id": media_url,
+                        "media_content_type": "music",
+                    },
+                    blocking=False,
+                )
+
+                wait_seconds = duration
+                if not wait_seconds:
+                    await asyncio.sleep(1.0)
+                    for spk in self._speakers:
+                        st = self.hass.states.get(spk)
+                        if st and st.attributes.get("media_duration"):
+                            wait_seconds = max(
+                                0.5, float(st.attributes["media_duration"]) - 0.8
+                            )
+                            break
+                    if not wait_seconds:
+                        wait_seconds = 3.0
+                else:
+                    wait_seconds = max(0.5, wait_seconds + 0.15)
+
+                await asyncio.sleep(wait_seconds)
+        except asyncio.CancelledError:
+            pass
+
+
     async def _speak_tts(self, message: str) -> None:
         if not self._speakers or not self._tts_entity:
             return
+        self._stop_speaker_loop()
         self._save_speaker_states()
-        await self.hass.services.async_call(
-            "media_player",
-            "volume_set",
-            {ATTR_ENTITY_ID: self._speakers, "volume_level": self._speaker_volume},
-            blocking=True,
-        )
-        await self.hass.services.async_call(
-            "tts",
-            "speak",
-            {
-                ATTR_ENTITY_ID: self._tts_entity,
-                "media_player_entity_id": self._speakers,
-                "message": message,
-            },
-            blocking=True,
-        )
-        await asyncio.sleep(3.5)
+        try:
+            await self.hass.services.async_call(
+                "media_player",
+                "volume_set",
+                {ATTR_ENTITY_ID: self._speakers, "volume_level": self._speaker_volume},
+                blocking=True,
+            )
+            for spk in self._speakers:
+                await self.hass.services.async_call(
+                    "tts",
+                    "speak",
+                    {
+                        ATTR_ENTITY_ID: self._tts_entity,
+                        "media_player_entity_id": spk,
+                        "message": message,
+                    },
+                    blocking=True,
+                )
+            await asyncio.sleep(4.0)
+        except Exception:
+            pass
 
     async def _play_on_speakers(self, media_url: str | None) -> None:
         if not self._speakers:
             return
+        self._stop_speaker_loop()
         if not media_url:
             await self.hass.services.async_call(
                 "media_player",
@@ -681,13 +753,17 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
             )
             await self._restore_speaker_states()
             return
+
         self._save_speaker_states()
         await self.hass.services.async_call(
             "media_player",
             "volume_set",
             {ATTR_ENTITY_ID: self._speakers, "volume_level": self._speaker_volume},
-            blocking=False,
+            blocking=True,
         )
+        await asyncio.sleep(0.4)
+
+        needs_manual_loop = False
         for spk in self._speakers:
             state_obj = self.hass.states.get(spk)
             supported = state_obj.attributes.get("supported_features", 0) if state_obj else 0
@@ -698,16 +774,27 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                     {ATTR_ENTITY_ID: spk, "repeat": "all"},
                     blocking=False,
                 )
-        await self.hass.services.async_call(
-            "media_player",
-            "play_media",
-            {
-                ATTR_ENTITY_ID: self._speakers,
-                "media_content_id": media_url,
-                "media_content_type": "music",
-            },
-            blocking=False,
-        )
+            else:
+                needs_manual_loop = True
+
+        if needs_manual_loop:
+            duration = await self.hass.async_add_executor_job(
+                self._read_local_audio_duration, media_url
+            )
+            self._speaker_loop_task = self.hass.async_create_task(
+                self._media_repeat_worker(media_url, duration)
+            )
+        else:
+            await self.hass.services.async_call(
+                "media_player",
+                "play_media",
+                {
+                    ATTR_ENTITY_ID: self._speakers,
+                    "media_content_id": media_url,
+                    "media_content_type": "music",
+                },
+                blocking=False,
+            )
 
     async def _set_sirens(self, turn_on: bool) -> None:
         if self._sirens:
@@ -718,6 +805,7 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                     domain, service, {ATTR_ENTITY_ID: entity_id}, blocking=False
                 )
         if turn_on:
+            self._stop_speaker_loop()
             if self._tts_entity:
                 zona = self._triggered_area or "zona protegida"
                 await self._speak_tts(f"Atención. Alarma disparada en {zona}.")
