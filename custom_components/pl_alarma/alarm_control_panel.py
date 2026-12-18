@@ -712,13 +712,19 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         except asyncio.CancelledError:
             pass
 
-
     async def _speak_tts(self, message: str) -> None:
         if not self._speakers or not self._tts_entity:
             return
         self._stop_speaker_loop()
         self._save_speaker_states()
         try:
+            await self.hass.services.async_call(
+                "media_player",
+                "media_stop",
+                {ATTR_ENTITY_ID: self._speakers},
+                blocking=True,
+            )
+            await asyncio.sleep(0.3)
             await self.hass.services.async_call(
                 "media_player",
                 "volume_set",
@@ -737,8 +743,10 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                     blocking=True,
                 )
             await asyncio.sleep(4.0)
-        except Exception:
-            pass
+        except Exception as err:
+            import logging
+            logging.getLogger(__name__).warning("Error TTS alarma: %s", err)
+
 
     async def _play_on_speakers(self, media_url: str | None) -> None:
         if not self._speakers:
@@ -914,15 +922,6 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         if target_state == AlarmControlPanelState.ARMED_VACATION:
             self._start_simulation()
 
-    async def _delayed_arm(
-        self, seconds: int, target_state: AlarmControlPanelState
-    ) -> None:
-        await asyncio.sleep(seconds)
-        self._attr_alarm_state = target_state
-        self.async_write_ha_state()
-        if target_state == AlarmControlPanelState.ARMED_AWAY:
-            self._start_simulation()
-
     async def _trigger_alarm(self) -> None:
         self._cancel_timer()
         self._attr_alarm_state = AlarmControlPanelState.TRIGGERED
@@ -1039,6 +1038,7 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                 AlarmControlPanelState.ARMED_AWAY,
                 AlarmControlPanelState.ARMED_HOME,
                 AlarmControlPanelState.ARMED_NIGHT,
+                AlarmControlPanelState.ARMED_VACATION,
             ):
                 sensor_name = new_state.name or entity_id
                 self._log_event(f"⚠️ Sabotaje/sin señal: {sensor_name} ({area_name})")
