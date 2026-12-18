@@ -32,16 +32,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
 DOMAIN = "pl_alarma"
-VALID_DEVICE_CLASSES = {
-    "door",
-    "window",
-    "motion",
-    "occupancy",
-    "presence",
-    "opening",
-    "vibration",
-    "garage_door",
-}
+OPENING_DEVICE_CLASSES = {"door", "window", "opening", "garage_door"}
 
 ACTION_DISARM = "PL_ALARMA_DISARM"
 ACTION_TRIGGER = "PL_ALARMA_TRIGGER"
@@ -146,13 +137,17 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         self._bypassed_sensors.clear()
         self.async_write_ha_state()
 
-    def _get_sensors_for_areas(self, target_areas: list[str]) -> set[str]:
+    def _get_sensors_for_areas(
+        self, target_areas: list[str]
+    ) -> dict[str, tuple[str, str]]:
+        """Devuelve {entity_id: (area_id, area_name)} de los sensores permitidos en esas áreas."""
         if not target_areas or not self._allowed_sensors:
-            return set()
+            return {}
 
         ent_reg = er.async_get(self.hass)
         dev_reg = dr.async_get(self.hass)
-        active_sensors: set[str] = set()
+        area_reg = ar.async_get(self.hass)
+        active_sensors: dict[str, tuple[str, str]] = {}
 
         for entity_id in self._allowed_sensors:
             if entity_id in self._bypassed_sensors:
@@ -162,18 +157,18 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
             if not entry:
                 continue
 
-            # Obtener el área asignada a la entidad o a su dispositivo padre (ej. cámara)
             area_id = entry.area_id
             if not area_id and entry.device_id:
                 device = dev_reg.async_get(entry.device_id)
                 if device:
                     area_id = device.area_id
 
-            if area_id in target_areas:
-                active_sensors.add(entity_id)
+            if area_id and area_id in target_areas:
+                area = area_reg.async_get_area(area_id)
+                area_name = area.name if area else area_id
+                active_sensors[entity_id] = (area_id, area_name)
 
         return active_sensors
-
 
     def _get_active_sensors(
         self, mode: AlarmControlPanelState | None = None
@@ -469,20 +464,34 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
             self._execute_disarm(source=f"Llegada de {who}", notify=True)
         )
 
-    # --- REVISIÓN DE BATERÍAS ---
+    # --- REVISIÓN DE BATERÍAS (SOLO SENSORES DE LA ALARMA) ---
     def _check_batteries(self) -> list[str]:
-        if not self._battery_threshold:
+        if not self._battery_threshold or not self._allowed_sensors:
             return []
+        ent_reg = er.async_get(self.hass)
+        alarm_devices = {
+            entry.device_id
+            for eid in self._allowed_sensors
+            if (entry := ent_reg.async_get(eid)) and entry.device_id
+        }
+        if not alarm_devices:
+            return []
+
         low_batteries = []
         for state in self.hass.states.async_all("sensor"):
-            if state.attributes.get("device_class") == "battery":
-                try:
-                    level = float(state.state)
-                    if not (level > self._battery_threshold):
-                        name = state.attributes.get("friendly_name", state.entity_id)
-                        low_batteries.append(f"{name} ({int(level)}%)")
-                except (ValueError, TypeError):
-                    pass
+            if state.attributes.get("device_class") != "battery":
+                continue
+            bat_entry = ent_reg.async_get(state.entity_id)
+            if not bat_entry or bat_entry.device_id not in alarm_devices:
+                continue
+            try:
+                level = float(state.state)
+                if level <= self._battery_threshold:
+                    name = state.attributes.get("friendly_name", state.entity_id)
+                    low_batteries.append(f"{name} ({int(level)}%)")
+            except (ValueError, TypeError):
+                pass
+        self._low_batteries = low_batteries
         return low_batteries
 
     async def _speak_tts(self, message: str) -> None:
@@ -585,9 +594,14 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         open_list = []
         for entity_id, (_, area_name) in sensors.items():
             state = self.hass.states.get(entity_id)
-            if state and state.state == STATE_ON:
-                friendly = state.name or entity_id
-                open_list.append(f"{friendly} ({area_name})")
+            if not state or state.state != STATE_ON:
+                continue
+            # Solo bloquear/avisar al armar por puertas/ventanas abiertas (no por cámaras o movimiento)
+            dev_class = state.attributes.get("device_class")
+            if dev_class and dev_class not in OPENING_DEVICE_CLASSES:
+                continue
+            friendly = state.name or entity_id
+            open_list.append(f"{friendly} ({area_name})")
         self._open_sensors_on_arm = open_list
         return open_list
 
@@ -708,7 +722,6 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
     async def async_alarm_disarm(self, code: str | None = None) -> None:
         status = self._verify_pin(code, allow_duress=True)
         if status == "duress":
-            # Desarme aparente sin aviso normal, pero lanza alerta crítica silenciosa
             await self._execute_disarm(source="Desarme bajo coacción", notify=False)
             images = await self._capture_cameras()
             await self._send_notification(
@@ -790,7 +803,7 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         )
 
         # Confirmación por 2 sensores distintos
-        if self._require_two_sensors and not is_instant:
+        if self._require_two and not is_instant:
             now = dt_util.utcnow()
             if (
                 self._first_trigger is None
