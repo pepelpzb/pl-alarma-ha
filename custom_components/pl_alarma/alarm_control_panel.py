@@ -366,12 +366,16 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                 second=parts[2] if len(parts) > 2 else 0,
             )
         except (ValueError, IndexError):
-            end_t = datetime.min.time().replace(hour=1, minute=0)
+            end_t = datetime.min.time().replace(hour=0, minute=0)
 
-        # Si el límite es de madrugada (ej. 01:00), es válido entre el atardecer (>12:00) y las 01:00
+        # Si el límite es medianoche exacta (00:00), solo es válido antes de las 00:00 (tarde/noche)
+        if end_t.hour == 0 and end_t.minute == 0 and end_t.second == 0:
+            return now >= datetime.min.time().replace(hour=12)
+        # Si el límite es de madrugada (ej. 01:30), es válido entre las 12:00 y esa hora
         if end_t.hour < 12:
             return now >= datetime.min.time().replace(hour=12) or now < end_t
         return now < end_t
+
 
     async def _presence_simulation_loop(self) -> None:
         while self._attr_alarm_state == AlarmControlPanelState.ARMED_VACATION:
@@ -464,15 +468,25 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
         if not tag_id:
             return
 
+        # Buscar el nombre amigable de la etiqueta (esté o no autorizada)
+        tag_name = tag_id
+        tag_data = self.hass.data.get("tag")
+        if tag_data and hasattr(tag_data, "async_items"):
+            for item in tag_data.async_items():
+                if item.get("id") == tag_id:
+                    tag_name = item.get("name") or tag_id
+                    break
+
         # Si la tarjeta NO está autorizada
         if tag_id not in self._nfc_tags:
             if self._attr_alarm_state != AlarmControlPanelState.DISARMED:
-                self._log_event(f"⚠️ Tarjeta NFC no autorizada: {tag_id}")
+                label = f"{tag_name} ({tag_id})" if tag_name != tag_id else tag_id
+                self._log_event(f"⚠️ Tarjeta NFC no autorizada: {label}")
                 self.async_write_ha_state()
                 self.hass.async_create_task(
                     self._send_notification(
                         "🚫 Tarjeta NFC no autorizada",
-                        f"Se ha escaneado una tarjeta desconocida (ID: {tag_id}) con la alarma activada.",
+                        f"Se ha escaneado una tarjeta no permitida ({label}) con la alarma activada.",
                         critical=True,
                         actions=[
                             {"action": ACTION_TRIGGER, "title": "Disparar Sirena"},
@@ -481,6 +495,31 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
                     )
                 )
             return
+
+        if self._attr_alarm_state == AlarmControlPanelState.DISARMED:
+            mode_map = {
+                "armed_away": (AlarmControlPanelState.ARMED_AWAY, True),
+                "armed_home": (AlarmControlPanelState.ARMED_HOME, False),
+                "armed_night": (AlarmControlPanelState.ARMED_NIGHT, False),
+                "armed_vacation": (AlarmControlPanelState.ARMED_VACATION, True),
+            }
+            target_mode, use_delay = mode_map.get(
+                self._nfc_arm_mode, (AlarmControlPanelState.ARMED_AWAY, True)
+            )
+            self.hass.async_create_task(
+                self._arm_with_mode(
+                    target_mode,
+                    use_exit_delay=use_delay,
+                    source=f"Tarjeta NFC ({tag_name})",
+                )
+            )
+        else:
+            self.hass.async_create_task(
+                self._execute_disarm(
+                    source=f"Tarjeta NFC ({tag_name})", notify=True
+                )
+            )
+
 
         # Buscar el nombre amigable de la etiqueta autorizada
         tag_name = tag_id
@@ -1105,3 +1144,48 @@ class MiAlarmaEntity(AlarmControlPanelEntity, RestoreEntity):
             self._timer_task = self.hass.async_create_task(
                 self._entry_countdown(self._entry_delay)
             )
+
+    async def async_test_alarm(
+        self, silent: bool = True, auto_stop_seconds: int = 10
+    ) -> None:
+        """Ejecuta una prueba controlada del sistema de alarma."""
+        self._cancel_timer()
+        prev_state = self._attr_alarm_state
+        self._triggered_by = "Prueba manual (Simulacro)"
+        self._triggered_area = "Sistema"
+        self._attr_alarm_state = AlarmControlPanelState.TRIGGERED
+        modo_txt = "Silenciosa" if silent else "Completa con sirena"
+        self._log_event(f"🧪 PRUEBA ({modo_txt})")
+        self.async_write_ha_state()
+
+        images = await self._capture_cameras()
+        await self._send_notification(
+            f"🧪 [SIMULACRO] Prueba de Alarma ({modo_txt})",
+            "Comprobación manual: notificaciones, capturas de cámara y panel funcionando.",
+            image_urls=images,
+            critical=not silent,
+            actions=[{"action": ACTION_DISARM, "title": "Detener Prueba"}],
+        )
+
+        if silent:
+            if self._tts_entity:
+                await self._speak_tts("Prueba de sistema de alarma completada correctamente.")
+                await self._restore_speaker_states()
+        else:
+            await self._set_sirens(True)
+
+        if auto_stop_seconds > 0:
+            self._timer_task = self.hass.async_create_task(
+                self._finish_test_alarm(auto_stop_seconds, prev_state)
+            )
+
+    async def _finish_test_alarm(
+        self, seconds: int, restore_state: AlarmControlPanelState
+    ) -> None:
+        await asyncio.sleep(seconds)
+        await self._set_sirens(False)
+        self._triggered_by = None
+        self._triggered_area = None
+        self._attr_alarm_state = restore_state
+        self._log_event("✅ Prueba finalizada; estado restaurado")
+        self.async_write_ha_state()

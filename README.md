@@ -193,6 +193,33 @@ content: >
   - {{ evento }}
   {% endfor %}
 ```
+
+Simulacro: Puedes añadir dos botones en tu vista de Lovelace para probar cada modo con un toque:
+
+```yaml
+type: horizontal-stack
+cards:
+  - type: button
+    name: Prueba Silenciosa
+    icon: mdi:bell-check-outline
+    tap_action:
+      action: call-service
+      service: pl_alarma.test_alarm
+      data:
+        silent: true
+        auto_stop_seconds: 10
+  - type: button
+    name: Prueba con Sirena (5s)
+    icon: mdi:alarm-light-outline
+    tap_action:
+      action: call-service
+      service: pl_alarma.test_alarm
+      data:
+        silent: false
+        auto_stop_seconds: 5
+
+```
+
 ---
 
 ## 📄 Licencia

@@ -14,3 +14,23 @@ bypass_sensors:
 clear_bypass:
   name: Limpiar bypass temporal
   description: Vuelve a activar todos los sensores ignorados temporalmente.
+
+test_alarm:
+  name: Probar alarma (Simulacro)
+  description: Ejecuta una prueba controlada del sistema de alarma para verificar notificaciones, cámaras, TTS y sirenas.
+  fields:
+    silent:
+      name: Modo silencioso
+      description: Si está activo, omite las sirenas físicas y el audio fuerte de sirena.
+      default: true
+      selector:
+        boolean:
+    auto_stop_seconds:
+      name: Duración de la prueba (segundos)
+      description: Tiempo tras el cual la alarma volverá automáticamente a su estado anterior (0 para mantenerla disparada).
+      default: 10
+      selector:
+        number:
+          min: 0
+          max: 60
+          unit_of_measurement: s

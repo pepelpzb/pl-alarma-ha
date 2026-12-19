@@ -20,9 +20,9 @@ def get_tag_options(hass: HomeAssistant) -> list[dict[str, str]]:
         if not tag_id:
             continue
         name = item.get("name") or tag_id
-        label = f"{name} ({tag_id})" if name != tag_id else tag_id
-        options.append({"value": tag_id, "label": label})
+        options.append({"value": tag_id, "label": name})
     return options
+
 
 def get_sound_options(hass: HomeAssistant, subfolder: str) -> list[dict[str, str]]:
     folder = hass.config.path("custom_components", DOMAIN, "sounds", subfolder)
@@ -146,7 +146,7 @@ def get_schema(hass: HomeAssistant, defaults: dict, aviso_opts: list, sirena_opt
             selector.EntitySelectorConfig(domain=["light", "switch"], multiple=True)
         ),
         vol.Optional(
-            "simulation_end_time", default=defaults.get("simulation_end_time", "01:00:00")
+            "simulation_end_time", default=defaults.get("simulation_end_time", "00:00:00")
         ): selector.TimeSelector(),
         vol.Optional(
             "home_zone", default=defaults.get("home_zone", "zone.home")
